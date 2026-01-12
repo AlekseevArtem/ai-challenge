@@ -77,6 +77,9 @@ kotlin {
             implementation(project(":feature-main"))
             implementation(project(":feature-welcome"))
             implementation(project(":feature-settings"))
+
+            // Kotlinx Serialization JSON (needed for JsonElement in ToolCallInfo)
+            implementation(libs.serialization.json)
         }
         androidMain.dependencies {
             implementation(compose.preview)

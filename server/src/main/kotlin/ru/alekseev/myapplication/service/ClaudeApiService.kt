@@ -33,6 +33,16 @@ class ClaudeApiService(
         loadApiKey()
     }
 
+    // Store tool calls from the last conversation for provenance tracking
+    @Volatile
+    private var lastToolCalls: List<ToolCallInfo> = emptyList()
+
+    /**
+     * Get tool calls from the last conversation.
+     * Used for provenance tracking in ProcessUserMessageUseCase.
+     */
+    override fun getLastToolCalls(): List<ToolCallInfo> = lastToolCalls
+
     private val httpClient = HttpClient(CIO) {
         install(HttpTimeout) {
             requestTimeoutMillis = 60_000  // 60 seconds
@@ -113,6 +123,9 @@ class ClaudeApiService(
         while (true) {
             attempt++
             try {
+                // Log the request being sent
+                logRequestDetails(request)
+
                 val httpResponse = httpClient.post("https://api.anthropic.com/v1/messages") {
                     header("x-api-key", apiKey)
                     header("anthropic-version", "2023-06-01")
@@ -192,6 +205,9 @@ class ClaudeApiService(
         println("$logTag sendMessage called")
         println("$logTag Request details: model=${request.model}, max_tokens=${request.maxTokens}, messages=${request.messages.size}")
 
+        // Log detailed message info
+        logRequestDetails(request)
+
         // Ensure MCP is initialized
         if (!mcpInitialized) {
             println("$logTag MCP not initialized, initializing...")
@@ -210,9 +226,40 @@ class ClaudeApiService(
         }
 
         // Use ConversationOrchestrator to handle multi-turn conversation with tool use
-        return conversationOrchestrator.orchestrateConversation(requestWithTools) { req ->
+        val orchestrationResult = conversationOrchestrator.orchestrateConversation(requestWithTools) { req ->
             executeWithRetry(req)
         }
+
+        // Store tool calls for provenance tracking
+        lastToolCalls = orchestrationResult.toolCalls
+        println("$logTag Stored ${orchestrationResult.toolCalls.size} tool calls for provenance")
+
+        return orchestrationResult.finalResponse
+    }
+
+    /**
+     * Log detailed request information before sending to Claude API
+     */
+    private fun logRequestDetails(request: ClaudeRequest) {
+        println("$logTag ===== Claude API Request =====")
+        println("$logTag Model: ${request.model}")
+        println("$logTag Max Tokens: ${request.maxTokens}")
+        println("$logTag Messages: ${request.messages.size}")
+        println("$logTag Tools: ${request.tools?.size ?: 0}")
+
+        // Quick estimate: serialize request to JSON and count chars
+        val requestJson = json.encodeToString(ClaudeRequest.serializer(), request)
+        val charCount = requestJson.length
+        val estimatedTokens = (charCount / 4).coerceAtLeast(1)
+
+        println("$logTag Request JSON size: $charCount chars")
+        println("$logTag Estimated input tokens: ~$estimatedTokens")
+
+        if (estimatedTokens > 150000) {
+            println("$logTag ⚠️  WARNING: Request is approaching token limit!")
+        }
+
+        println("$logTag =============================")
     }
 
     override fun close() {

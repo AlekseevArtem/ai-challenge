@@ -71,7 +71,16 @@ val serviceModule = module {
 
     // Domain gateway implementations
     single<ClaudeGateway> { ClaudeApiService(get(), get(), get()) }
-    single<DocumentRetriever> { DocumentRAGService(config = get()) }
+    single<DocumentRAGService> { DocumentRAGService(config = get()) }  // Single instance
+    single<DocumentRetriever> { get<DocumentRAGService>() }  // Alias to the same instance
+
+    // RAG Tool Handler (built-in tool for codebase search)
+    single {
+        ru.alekseev.myapplication.service.RAGToolHandler(
+            documentRetriever = get(),
+            config = get()
+        )
+    }
 
     // Other services
     single { SummarizationService(get()) }
@@ -183,10 +192,10 @@ val serviceModule = module {
         */
         println("GitHub MCP client disabled (temporary workaround for search_code bug)")
 
-        // Configure DevOps MCP Server (HTTP-based, running on host)
-        // This connects to the DevOps MCP server running on the host machine (Mac)
-        // The server should be started with: ./start-devops-mcp.sh (or ./start-devops-mcp-background.sh)
-        val devopsServerUrl = "http://host.docker.internal:8082"
+        // Configure DevOps MCP Server (HTTP-based)
+        // This connects to the DevOps MCP server which runs automatically via docker-compose
+        // The server is accessible via the docker-compose network
+        val devopsServerUrl = "http://devops-mcp:8082"
         println("Registering DevOps MCP HTTP client at $devopsServerUrl")
 
         val devopsClient = ru.alekseev.myapplication.service.MCPHttpClient(
@@ -195,8 +204,25 @@ val serviceModule = module {
         )
 
         mcpManager.registerHttpClient("devops", devopsClient)
-        println("Registered DevOps MCP HTTP client (will connect when server starts)")
-        println("To start DevOps MCP server on host: ./start-devops-mcp.sh (foreground) or ./start-devops-mcp-background.sh (daemon)")
+        println("Registered DevOps MCP HTTP client")
+        println("DevOps MCP server runs automatically as part of docker-compose stack")
+
+        // Register RAG as a built-in tool (search_codebase)
+        // This allows Claude to search the codebase using a tool call instead of automatic injection
+        // Only register if RAG_TOOL_ENABLED is true (default: true)
+        val ragConfig = get<ru.alekseev.myapplication.config.RAGConfig>()
+        if (ragConfig.toolEnabled) {
+            val ragToolHandler = get<ru.alekseev.myapplication.service.RAGToolHandler>()
+            mcpManager.registerBuiltInTool(
+                toolName = ru.alekseev.myapplication.service.RAGToolHandler.TOOL_NAME,
+                handler = ragToolHandler,
+                toolDefinition = ru.alekseev.myapplication.service.RAGToolHandler.getToolDefinition(),
+                serverName = "builtin-rag"  // Virtual server name for UI display
+            )
+            println("Registered RAG tool 'search_codebase' as built-in tool")
+        } else {
+            println("RAG tool disabled (RAG_TOOL_ENABLED=false)")
+        }
 
         mcpManager
     }
@@ -223,20 +249,31 @@ val useCaseModule = module {
 
     // Message history builder with context sources in priority order
     factory {
+        val ragConfig = get<ru.alekseev.myapplication.config.RAGConfig>()
+
+        // Build context sources list
+        // When RAG tool mode is enabled, don't include RAG context source
+        // (RAG will be used via tool call instead)
+        val sources = mutableListOf<ru.alekseev.myapplication.domain.context.ContextSource>(
+            get(org.koin.core.qualifier.named("summary")),
+            get(org.koin.core.qualifier.named("uncompressed"))
+        )
+
+        // Only add RAG context source if tool mode is disabled
+        if (!ragConfig.toolEnabled) {
+            sources.add(get(org.koin.core.qualifier.named("rag")))
+        }
+
         ru.alekseev.myapplication.usecase.MessageHistoryBuilder(
-            contextSources = listOf(
-                get(org.koin.core.qualifier.named("summary")),
-                get(org.koin.core.qualifier.named("uncompressed")),
-                get(org.koin.core.qualifier.named("rag"))
-                // When adding memory: add MemoryContextSource here
-            )
+            contextSources = sources
+            // When adding memory: add MemoryContextSource here
         )
     }
 
     // Use cases
     factory { LoadChatHistoryUseCase(get(), get()) }
     factory { HandleSummarizationUseCase(get(), get()) }
-    factory { ProcessUserMessageUseCase(get(), get(), get(), get(), get()) }
+    factory { ProcessUserMessageUseCase(get(), get(), get(), get(), get(), get()) }
 }
 
 val appModules = listOf(jsonModule, databaseModule, observabilityModule, serviceModule, repositoryModule, useCaseModule)

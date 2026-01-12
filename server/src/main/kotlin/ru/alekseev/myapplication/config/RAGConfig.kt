@@ -14,7 +14,8 @@ data class RAGConfig(
     val embeddingModel: String,
     val topK: Int,
     val chunkSize: Int,
-    val overlapSize: Int
+    val overlapSize: Int,
+    val toolEnabled: Boolean = true  // Whether RAG is available as a tool (default: true)
 ) {
     companion object {
         /**
@@ -31,7 +32,8 @@ data class RAGConfig(
                 embeddingModel = System.getenv("EMBEDDING_MODEL") ?: OllamaDefaults.EMBEDDING_MODEL,
                 topK = System.getenv("RAG_TOP_K")?.toIntOrNull() ?: RAGDefaults.DEFAULT_TOP_K,
                 chunkSize = System.getenv("RAG_CHUNK_SIZE")?.toIntOrNull() ?: RAGDefaults.DEFAULT_CHUNK_SIZE,
-                overlapSize = System.getenv("RAG_OVERLAP_SIZE")?.toIntOrNull() ?: RAGDefaults.DEFAULT_OVERLAP_SIZE
+                overlapSize = System.getenv("RAG_OVERLAP_SIZE")?.toIntOrNull() ?: RAGDefaults.DEFAULT_OVERLAP_SIZE,
+                toolEnabled = System.getenv("RAG_TOOL_ENABLED")?.toBooleanStrictOrNull() ?: true
             )
         }
     }

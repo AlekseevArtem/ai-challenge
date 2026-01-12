@@ -1,0 +1,45 @@
+FROM eclipse-temurin:17-jdk-jammy
+
+# Install required tools
+RUN apt-get update && apt-get install -y \
+    wget \
+    unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Android SDK command-line tools for adb
+ENV ANDROID_HOME=/opt/android-sdk
+ENV PATH=$PATH:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools
+
+RUN mkdir -p ${ANDROID_HOME}/cmdline-tools && \
+    cd ${ANDROID_HOME}/cmdline-tools && \
+    wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip && \
+    unzip commandlinetools-linux-*.zip && \
+    rm commandlinetools-linux-*.zip && \
+    mkdir -p latest && \
+    mv cmdline-tools/* latest/ || true && \
+    rmdir cmdline-tools 2>/dev/null || true
+
+# Accept licenses and install platform-tools (contains adb)
+RUN yes | sdkmanager --licenses && \
+    sdkmanager "platform-tools"
+
+# Create app directory
+WORKDIR /app
+
+# Copy Gradle wrapper and build files first (for caching)
+COPY gradlew .
+COPY gradle ./gradle
+COPY build.gradle.kts settings.gradle.kts gradle.properties ./
+
+# Copy required modules for build
+COPY core-common ./core-common
+COPY mcp-server-devops ./mcp-server-devops
+
+# Build the JAR
+RUN ./gradlew :mcp-server-devops:clean :mcp-server-devops:jar --no-daemon
+
+# Expose port
+EXPOSE 8082
+
+# Run the server
+CMD ["java", "-jar", "mcp-server-devops/build/libs/mcp-server-devops-1.0.0.jar", "8082"]

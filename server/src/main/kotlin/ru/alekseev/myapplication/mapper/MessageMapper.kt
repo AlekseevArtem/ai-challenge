@@ -85,7 +85,9 @@ fun calculateCost(model: String, inputTokens: Int, outputTokens: Int): Double {
  */
 fun createMessageInfo(
     claudeResponse: ClaudeResponse,
-    responseTimeMs: Long
+    responseTimeMs: Long,
+    ragProvenance: ru.alekseev.myapplication.domain.model.MessageProvenance? = null,
+    toolCalls: List<ru.alekseev.myapplication.domain.model.ToolCallProvenance> = emptyList()
 ): MessageInfoDto {
     val cost = calculateCost(
         model = claudeResponse.model ?: ClaudeModels.DEFAULT_MODEL,
@@ -98,6 +100,47 @@ fun createMessageInfo(
         outputTokens = claudeResponse.usage?.outputTokens ?: 0,
         responseTimeMs = responseTimeMs,
         model = claudeResponse.model ?: "unknown",
-        cost = cost
+        cost = cost,
+        ragChunks = ragProvenance?.ragChunks?.map { it.toDto() },
+        toolCalls = toolCalls.map { it.toDto() },
+        ragStatistics = ragProvenance?.ragStatistics?.toDto()
+    )
+}
+
+/**
+ * Converts domain RagChunkProvenance to DTO.
+ */
+fun ru.alekseev.myapplication.domain.model.RagChunkProvenance.toDto(): ru.alekseev.myapplication.data.dto.RagChunkInfoDto {
+    return ru.alekseev.myapplication.data.dto.RagChunkInfoDto(
+        filePath = this.filePath,
+        fileName = this.fileName,
+        similarity = this.similarity,
+        chunkPreview = this.chunkPreview,
+        startToken = this.startToken,
+        endToken = this.endToken
+    )
+}
+
+/**
+ * Converts domain ToolCallProvenance to DTO.
+ */
+fun ru.alekseev.myapplication.domain.model.ToolCallProvenance.toDto(): ru.alekseev.myapplication.data.dto.ToolCallInfoDto {
+    return ru.alekseev.myapplication.data.dto.ToolCallInfoDto(
+        toolName = this.toolName,
+        mcpServer = this.mcpServer,
+        input = this.input,
+        timestamp = this.timestamp
+    )
+}
+
+/**
+ * Converts domain RagStatisticsProvenance to DTO.
+ */
+fun ru.alekseev.myapplication.domain.model.RagStatisticsProvenance.toDto(): ru.alekseev.myapplication.data.dto.RagStatisticsDto {
+    return ru.alekseev.myapplication.data.dto.RagStatisticsDto(
+        enabled = this.enabled,
+        retrievedChunks = this.retrievedChunks,
+        filtersApplied = this.filtersApplied,
+        filterThreshold = this.filterThreshold
     )
 }

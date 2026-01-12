@@ -36,19 +36,37 @@ class RAGContextSource(
         userId: UserId,
         currentMessage: String,
         ragMode: RagMode
-    ): List<ClaudeMessage> {
+    ): ContextResult {
         when (ragMode) {
             is RagMode.Disabled -> {
                 // No RAG context
                 ragMetrics.recordSkipped("RAG disabled by user")
-                return emptyList()
+                return ContextResult(
+                    messages = emptyList(),
+                    provenance = ru.alekseev.myapplication.domain.model.MessageProvenance(
+                        ragStatistics = ru.alekseev.myapplication.domain.model.RagStatisticsProvenance(
+                            enabled = false,
+                            retrievedChunks = 0,
+                            filtersApplied = false
+                        )
+                    )
+                )
             }
             is RagMode.Enabled -> {
                 // RAG without filtering
                 if (!documentRetriever.isReady()) {
                     println("$logTag Document retriever not ready, skipping RAG")
                     ragMetrics.recordSkipped("Document retriever not ready")
-                    return emptyList()
+                    return ContextResult(
+                        messages = emptyList(),
+                        provenance = ru.alekseev.myapplication.domain.model.MessageProvenance(
+                            ragStatistics = ru.alekseev.myapplication.domain.model.RagStatisticsProvenance(
+                                enabled = true,
+                                retrievedChunks = 0,
+                                filtersApplied = false
+                            )
+                        )
+                    )
                 }
 
                 println("$logTag RAG enabled without filtering")
@@ -65,19 +83,56 @@ class RAGContextSource(
 
                 if (ragContext.isBlank()) {
                     ragMetrics.recordSkipped("No results from search")
-                    return emptyList()
+                    return ContextResult(
+                        messages = emptyList(),
+                        provenance = ru.alekseev.myapplication.domain.model.MessageProvenance(
+                            ragStatistics = ru.alekseev.myapplication.domain.model.RagStatisticsProvenance(
+                                enabled = true,
+                                retrievedChunks = 0,
+                                filtersApplied = false
+                            )
+                        )
+                    )
                 }
 
                 ragMetrics.recordContextInjection(ragContext.length, searchResults.size, wasFiltered = false)
 
-                return listOf(
-                    ClaudeMessage(
-                        role = ClaudeRoles.USER,
-                        content = ClaudeMessageContent.Text(ragContext)
+                // Convert search results to provenance
+                val ragChunks = searchResults.map { result ->
+                    val fileName = result.filePath.substringAfterLast('/')
+                    val preview = if (result.content.length > 200) {
+                        result.content.take(200) + "..."
+                    } else {
+                        result.content
+                    }
+                    ru.alekseev.myapplication.domain.model.RagChunkProvenance(
+                        filePath = result.filePath,
+                        fileName = fileName,
+                        similarity = result.similarity,
+                        chunkPreview = preview,
+                        startToken = result.startToken,
+                        endToken = result.endToken
+                    )
+                }
+
+                return ContextResult(
+                    messages = listOf(
+                        ClaudeMessage(
+                            role = ClaudeRoles.USER,
+                            content = ClaudeMessageContent.Text(ragContext)
+                        ),
+                        ClaudeMessage(
+                            role = ClaudeRoles.ASSISTANT,
+                            content = ClaudeMessageContent.Text("I understand. I'll use this context from the project codebase to answer your question.")
+                        )
                     ),
-                    ClaudeMessage(
-                        role = ClaudeRoles.ASSISTANT,
-                        content = ClaudeMessageContent.Text("I understand. I'll use this context from the project codebase to answer your question.")
+                    provenance = ru.alekseev.myapplication.domain.model.MessageProvenance(
+                        ragChunks = ragChunks,
+                        ragStatistics = ru.alekseev.myapplication.domain.model.RagStatisticsProvenance(
+                            enabled = true,
+                            retrievedChunks = searchResults.size,
+                            filtersApplied = false
+                        )
                     )
                 )
             }
@@ -86,7 +141,17 @@ class RAGContextSource(
                 if (!documentRetriever.isReady()) {
                     println("$logTag Document retriever not ready, skipping RAG")
                     ragMetrics.recordSkipped("Document retriever not ready")
-                    return emptyList()
+                    return ContextResult(
+                        messages = emptyList(),
+                        provenance = ru.alekseev.myapplication.domain.model.MessageProvenance(
+                            ragStatistics = ru.alekseev.myapplication.domain.model.RagStatisticsProvenance(
+                                enabled = true,
+                                retrievedChunks = 0,
+                                filtersApplied = true,
+                                filterThreshold = ragMode.threshold
+                            )
+                        )
+                    )
                 }
 
                 println("$logTag RAG enabled with filtering (threshold: ${ragMode.threshold})")
@@ -105,19 +170,58 @@ class RAGContextSource(
                 if (ragContext.isBlank()) {
                     println("$logTag No chunks passed the similarity threshold, proceeding without RAG context")
                     ragMetrics.recordSkipped("No results passed similarity threshold ${ragMode.threshold}")
-                    return emptyList()
+                    return ContextResult(
+                        messages = emptyList(),
+                        provenance = ru.alekseev.myapplication.domain.model.MessageProvenance(
+                            ragStatistics = ru.alekseev.myapplication.domain.model.RagStatisticsProvenance(
+                                enabled = true,
+                                retrievedChunks = 0,
+                                filtersApplied = true,
+                                filterThreshold = ragMode.threshold
+                            )
+                        )
+                    )
                 }
 
                 ragMetrics.recordContextInjection(ragContext.length, searchResults.size, wasFiltered = true)
 
-                return listOf(
-                    ClaudeMessage(
-                        role = ClaudeRoles.USER,
-                        content = ClaudeMessageContent.Text(ragContext)
+                // Convert search results to provenance
+                val ragChunks = searchResults.map { result ->
+                    val fileName = result.filePath.substringAfterLast('/')
+                    val preview = if (result.content.length > 200) {
+                        result.content.take(200) + "..."
+                    } else {
+                        result.content
+                    }
+                    ru.alekseev.myapplication.domain.model.RagChunkProvenance(
+                        filePath = result.filePath,
+                        fileName = fileName,
+                        similarity = result.similarity,
+                        chunkPreview = preview,
+                        startToken = result.startToken,
+                        endToken = result.endToken
+                    )
+                }
+
+                return ContextResult(
+                    messages = listOf(
+                        ClaudeMessage(
+                            role = ClaudeRoles.USER,
+                            content = ClaudeMessageContent.Text(ragContext)
+                        ),
+                        ClaudeMessage(
+                            role = ClaudeRoles.ASSISTANT,
+                            content = ClaudeMessageContent.Text("I understand. I'll use this filtered context from the project codebase to answer your question.")
+                        )
                     ),
-                    ClaudeMessage(
-                        role = ClaudeRoles.ASSISTANT,
-                        content = ClaudeMessageContent.Text("I understand. I'll use this filtered context from the project codebase to answer your question.")
+                    provenance = ru.alekseev.myapplication.domain.model.MessageProvenance(
+                        ragChunks = ragChunks,
+                        ragStatistics = ru.alekseev.myapplication.domain.model.RagStatisticsProvenance(
+                            enabled = true,
+                            retrievedChunks = searchResults.size,
+                            filtersApplied = true,
+                            filterThreshold = ragMode.threshold
+                        )
                     )
                 )
             }

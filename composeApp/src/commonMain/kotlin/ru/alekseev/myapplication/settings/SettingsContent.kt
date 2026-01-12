@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.round
 import ru.alekseev.myapplication.core.common.RAGDefaults
 import ru.alekseev.myapplication.domain.entity.RagMode
 import ru.alekseev.myapplication.feature.settings.presentation.SettingsComponent
@@ -169,8 +170,8 @@ fun SettingsContent(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         // Enabled with filtering option
-                        val currentThreshold = when (val mode = state.ragMode) {
-                            is RagMode.EnabledWithFiltering -> mode.threshold
+                        val currentThreshold: Float = when (val mode = state.ragMode) {
+                            is RagMode.EnabledWithFiltering -> mode.threshold.toFloat()
                             else -> RAGDefaults.DEFAULT_THRESHOLD
                         }
 
@@ -184,7 +185,7 @@ fun SettingsContent(
                                 scope.launch {
                                     component.store.emit(
                                         SettingsIntent.UpdateRagMode(
-                                            RagMode.EnabledWithFiltering(sliderThreshold)
+                                            RagMode.EnabledWithFiltering(sliderThreshold.toDouble())
                                         )
                                     )
                                 }
@@ -199,7 +200,7 @@ fun SettingsContent(
                                     .fillMaxWidth()
                                     .padding(start = 32.dp)
                             ) {
-                                val formattedThreshold = (round(sliderThreshold * 100) / 100).toString()
+                                val formattedThreshold = (round(sliderThreshold * 100f) / 100f).toString()
                                 Text(
                                     text = "Similarity Threshold: $formattedThreshold",
                                     color = Color(0xFFB0B0B0),
@@ -215,7 +216,7 @@ fun SettingsContent(
                                         scope.launch {
                                             component.store.emit(
                                                 SettingsIntent.UpdateRagMode(
-                                                    RagMode.EnabledWithFiltering(sliderThreshold)
+                                                    RagMode.EnabledWithFiltering(sliderThreshold.toDouble())
                                                 )
                                             )
                                         }

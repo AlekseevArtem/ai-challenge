@@ -6,6 +6,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonClassDiscriminator
+import kotlinx.serialization.json.JsonElement
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -41,7 +42,7 @@ sealed interface RagModeDto {
 
     @Serializable
     @SerialName("enabled_with_filtering")
-    data class EnabledWithFiltering(val threshold: Float) : RagModeDto
+    data class EnabledWithFiltering(val threshold: Double) : RagModeDto
 }
 
 @Serializable
@@ -81,5 +82,46 @@ data class MessageInfoDto(
     val outputTokens: Int,
     val responseTimeMs: Long,
     val model: String,
-    val cost: Double
+    val cost: Double,
+    val ragChunks: List<RagChunkInfoDto>? = null,
+    val toolCalls: List<ToolCallInfoDto>? = null,
+    val ragStatistics: RagStatisticsDto? = null
+)
+
+/**
+ * Information about a RAG chunk used to generate the response.
+ * Contains provenance data for answer transparency.
+ */
+@Serializable
+data class RagChunkInfoDto(
+    val filePath: String,
+    val fileName: String,
+    val similarity: Double,
+    val chunkPreview: String,
+    val startToken: Int,
+    val endToken: Int
+)
+
+/**
+ * Information about a tool call made during response generation.
+ * Tracks MCP tool invocations for debugging and transparency.
+ */
+@Serializable
+data class ToolCallInfoDto(
+    val toolName: String,
+    val mcpServer: String,
+    val input: JsonElement,
+    val timestamp: Long
+)
+
+/**
+ * Statistics about RAG usage for this response.
+ * Provides context about retrieval and filtering.
+ */
+@Serializable
+data class RagStatisticsDto(
+    val enabled: Boolean,
+    val retrievedChunks: Int,
+    val filtersApplied: Boolean,
+    val filterThreshold: Double? = null
 )

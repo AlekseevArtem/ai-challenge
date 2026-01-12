@@ -29,14 +29,14 @@ class SummaryContextSource(
         userId: UserId,
         currentMessage: String,
         ragMode: RagMode
-    ): List<ClaudeMessage> {
+    ): ContextResult {
         val summaries = chatRepository.getAllSummaries(userId)
 
         // Since we maintain only ONE cumulative summary, get the latest (and only) one
         val latestSummary = summaries.lastOrNull()
 
         if (latestSummary == null) {
-            return emptyList()
+            return ContextResult(messages = emptyList())
         }
 
         val messages = mutableListOf<ClaudeMessage>()
@@ -54,6 +54,6 @@ class SummaryContextSource(
             )
         )
 
-        return messages
+        return ContextResult(messages = messages)
     }
 }

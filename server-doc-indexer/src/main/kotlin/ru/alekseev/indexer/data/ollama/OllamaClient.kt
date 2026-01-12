@@ -28,7 +28,7 @@ class OllamaClient(
     /**
      * Generate embedding for a single text
      */
-    suspend fun embed(text: String): List<Float> {
+    suspend fun embed(text: String): List<Double> {
         val response: EmbeddingResponse = client.post("$baseUrl${ApiEndpoints.OLLAMA_EMBEDDINGS}") {
             contentType(ContentType.Application.Json)
             setBody(
@@ -39,13 +39,13 @@ class OllamaClient(
             )
         }.body()
 
-        return response.embedding
+        return response.embedding.map { it.toDouble() }
     }
 
     /**
      * Generate embeddings for multiple texts (batch processing)
      */
-    suspend fun embedBatch(texts: List<String>): List<List<Float>> {
+    suspend fun embedBatch(texts: List<String>): List<List<Double>> {
         return texts.map { embed(it) }
     }
 

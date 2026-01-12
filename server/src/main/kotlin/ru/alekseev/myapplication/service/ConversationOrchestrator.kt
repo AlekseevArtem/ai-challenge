@@ -1,5 +1,6 @@
 package ru.alekseev.myapplication.service
 
+import kotlinx.serialization.json.JsonObject
 import ru.alekseev.myapplication.core.common.ClaudeRoles
 import ru.alekseev.myapplication.core.common.logTag
 import ru.alekseev.myapplication.data.dto.ClaudeContent
@@ -9,6 +10,25 @@ import ru.alekseev.myapplication.data.dto.ClaudeRequest
 import ru.alekseev.myapplication.data.dto.ClaudeResponse
 import ru.alekseev.myapplication.domain.observability.ConversationMetricsCollector
 import kotlin.system.measureTimeMillis
+
+/**
+ * Result of a multi-turn conversation orchestration.
+ * Contains the final response and all tool calls that were executed.
+ */
+data class ConversationOrchestrationResult(
+    val finalResponse: ClaudeResponse,
+    val toolCalls: List<ToolCallInfo>
+)
+
+/**
+ * Information about a single tool call executed during orchestration.
+ */
+data class ToolCallInfo(
+    val toolName: String,
+    val mcpServer: String,
+    val input: JsonObject?,
+    val timestamp: Long
+)
 
 /**
  * Orchestrates multi-turn conversations with Claude API.
@@ -32,14 +52,15 @@ class ConversationOrchestrator(
      *
      * @param initialRequest The initial request with messages and tools
      * @param executeRequest Function to execute a single API request (handles HTTP, retry, etc.)
-     * @return The final response after all tool uses are complete
+     * @return ConversationOrchestrationResult containing final response and all tool calls
      */
     suspend fun orchestrateConversation(
         initialRequest: ClaudeRequest,
         executeRequest: suspend (ClaudeRequest) -> ClaudeResponse
-    ): ClaudeResponse {
+    ): ConversationOrchestrationResult {
         var currentRequest = initialRequest
         val conversationMessages = initialRequest.messages.toMutableList()
+        val allToolCalls = mutableListOf<ToolCallInfo>()
         var iterationCount = 0
 
         println("$logTag Starting conversation loop...")
@@ -60,7 +81,10 @@ class ConversationOrchestrator(
                 // No tool calls, return the response
                 println("$logTag No more tool calls. Stop reason: ${response.stopReason}")
                 println("$logTag Returning final response after $iterationCount iteration(s)")
-                return response
+                return ConversationOrchestrationResult(
+                    finalResponse = response,
+                    toolCalls = allToolCalls
+                )
             }
 
             println("$logTag Processing ${toolUses.size} tool use(s): ${toolUses.map { it.name }}")
@@ -74,9 +98,10 @@ class ConversationOrchestrator(
                 )
             )
 
-            // Execute tool calls
+            // Execute tool calls and collect info
             println("$logTag Executing ${toolUses.size} tool call(s)...")
-            val toolResults = executeTools(toolUses)
+            val (toolResults, toolCallInfos) = executeToolsAndCollectInfo(toolUses)
+            allToolCalls.addAll(toolCallInfos)
 
             // Add tool results to conversation
             println("$logTag Adding ${toolResults.size} tool result(s) to conversation")
@@ -95,9 +120,12 @@ class ConversationOrchestrator(
 
     /**
      * Execute all tool calls and return their results.
+     * Also collects tool call info for provenance tracking.
      */
-    private suspend fun executeTools(toolUses: List<ClaudeContent>): List<ClaudeContent> {
+    private suspend fun executeToolsAndCollectInfo(toolUses: List<ClaudeContent>): Pair<List<ClaudeContent>, List<ToolCallInfo>> {
         val toolResults = mutableListOf<ClaudeContent>()
+        val toolCallInfos = mutableListOf<ToolCallInfo>()
+        val timestamp = System.currentTimeMillis()
 
         for ((index, toolUse) in toolUses.withIndex()) {
             val toolName = toolUse.name
@@ -130,6 +158,17 @@ class ConversationOrchestrator(
                 // Record successful tool call
                 conversationMetrics.recordToolCall(toolName, success = true, toolDuration, errorMessage = null)
 
+                // Collect tool call info
+                val mcpServer = mcpManager.getServerForTool(toolName) ?: "unknown"
+                toolCallInfos.add(
+                    ToolCallInfo(
+                        toolName = toolName,
+                        mcpServer = mcpServer,
+                        input = toolInput,
+                        timestamp = timestamp
+                    )
+                )
+
                 toolResults.add(
                     ClaudeContent(
                         type = "tool_result",
@@ -155,6 +194,6 @@ class ConversationOrchestrator(
             }
         }
 
-        return toolResults
+        return Pair(toolResults, toolCallInfos)
     }
 }

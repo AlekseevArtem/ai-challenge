@@ -23,18 +23,18 @@ COPY . .
 
 # Download dependencies with cache mount (this layer will be cached)
 # The cache mount persists between builds, significantly speeding up dependency downloads
-RUN --mount=type=cache,target=/home/gradle/.gradle/caches \
-    --mount=type=cache,target=/home/gradle/.gradle/wrapper \
+RUN --mount=type=cache,id=gradle-cache-server,target=/home/gradle/.gradle/caches \
+    --mount=type=cache,id=gradle-wrapper-server,target=/home/gradle/.gradle/wrapper \
     ./gradlew dependencies --no-daemon --stacktrace || true
 
 # Build MCP server first with cache mount
-RUN --mount=type=cache,target=/home/gradle/.gradle/caches \
-    --mount=type=cache,target=/home/gradle/.gradle/wrapper \
+RUN --mount=type=cache,id=gradle-cache-server,target=/home/gradle/.gradle/caches \
+    --mount=type=cache,id=gradle-wrapper-server,target=/home/gradle/.gradle/wrapper \
     ./gradlew :mcp-server:jar --no-daemon --stacktrace
 
 # Build the server application with cache mount
-RUN --mount=type=cache,target=/home/gradle/.gradle/caches \
-    --mount=type=cache,target=/home/gradle/.gradle/wrapper \
+RUN --mount=type=cache,id=gradle-cache-server,target=/home/gradle/.gradle/caches \
+    --mount=type=cache,id=gradle-wrapper-server,target=/home/gradle/.gradle/wrapper \
     ./gradlew :server:installDist --no-daemon --stacktrace
 
 # Stage 2: Run the application

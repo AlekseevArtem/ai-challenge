@@ -40,8 +40,26 @@ class DevOpsToolProvider(
             }
         ),
         Tool(
+            name = "start_emulator",
+            description = "Start an Android emulator. If no AVD name is specified, starts the first available AVD. Waits for the emulator to fully boot.",
+            inputSchema = buildJsonObject {
+                put("type", "object")
+                putJsonObject("properties") {
+                    putJsonObject("avd_name") {
+                        put("type", "string")
+                        put("description", "Name of the AVD to start (optional, uses first available if not specified)")
+                    }
+                    putJsonObject("headless") {
+                        put("type", "boolean")
+                        put("description", "Run emulator in headless mode without window (default: false)")
+                    }
+                }
+                putJsonArray("required") { }
+            }
+        ),
+        Tool(
             name = "deploy_to_emulator",
-            description = "Install and launch the Android app on a running emulator. Requires an APK file path and checks that an emulator is running.",
+            description = "Install and launch the Android app on an emulator. Automatically starts an emulator if none is running.",
             inputSchema = buildJsonObject {
                 put("type", "object")
                 putJsonObject("properties") {
@@ -52,6 +70,10 @@ class DevOpsToolProvider(
                     putJsonObject("package_name") {
                         put("type", "string")
                         put("description", "Package name to launch (default: ru.alekseev.myapplication)")
+                    }
+                    putJsonObject("auto_start_emulator") {
+                        put("type", "boolean")
+                        put("description", "Automatically start emulator if not running (default: true)")
                     }
                 }
                 putJsonArray("required") {
@@ -65,6 +87,7 @@ class DevOpsToolProvider(
         return when (toolName) {
             "docker_ps" -> handleDockerPs()
             "build_android_app" -> handleBuildAndroidApp(arguments)
+            "start_emulator" -> handleStartEmulator(arguments)
             "deploy_to_emulator" -> handleDeployToEmulator(arguments)
             else -> throw IllegalArgumentException("Unknown tool: $toolName")
         }
@@ -119,6 +142,85 @@ class DevOpsToolProvider(
         }
     }
 
+    private fun handleStartEmulator(arguments: JsonObject?): String {
+        val avdName = arguments?.get("avd_name")?.jsonPrimitive?.content
+        val headless = arguments?.get("headless")?.jsonPrimitive?.content?.toBoolean() ?: false
+
+        // Check if emulator is already running
+        if (isEmulatorRunning()) {
+            return "An emulator is already running. No need to start another one."
+        }
+
+        // Get list of available AVDs
+        val avdListResult = executeCommand(
+            listOf("emulator", "-list-avds"),
+            workingDir = File(projectRoot),
+            timeout = 10_000
+        )
+
+        if (avdListResult.exitCode != 0) {
+            throw Exception("Failed to list available AVDs. Make sure Android SDK is properly configured.\n\nError: ${avdListResult.error}")
+        }
+
+        val availableAvds = avdListResult.output.lines().filter { it.isNotBlank() }
+        if (availableAvds.isEmpty()) {
+            throw Exception("No Android Virtual Devices (AVDs) found. Please create an AVD using Android Studio first.")
+        }
+
+        // Determine which AVD to use
+        val targetAvd = avdName ?: availableAvds.first()
+
+        if (!availableAvds.contains(targetAvd)) {
+            throw Exception("AVD '$targetAvd' not found. Available AVDs:\n${availableAvds.joinToString("\n")}")
+        }
+
+        System.err.println("$logTag Starting emulator: $targetAvd (headless: $headless)")
+
+        // Start emulator in background
+        val emulatorCommand = mutableListOf("emulator", "-avd", targetAvd)
+        if (headless) {
+            emulatorCommand.addAll(listOf("-no-window", "-no-audio", "-no-boot-anim"))
+        }
+
+        val processBuilder = ProcessBuilder(emulatorCommand)
+            .directory(File(projectRoot))
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+            .redirectError(ProcessBuilder.Redirect.DISCARD)
+
+        processBuilder.start()
+
+        System.err.println("$logTag Waiting for emulator to boot...")
+
+        // Wait for device to be ready (up to 2 minutes)
+        val waitResult = executeCommand(
+            listOf("adb", "wait-for-device"),
+            workingDir = File(projectRoot),
+            timeout = 120_000 // 2 minutes
+        )
+
+        if (waitResult.exitCode != 0) {
+            throw Exception("Emulator started but failed to connect via ADB: ${waitResult.error}")
+        }
+
+        // Additional wait for boot completion
+        Thread.sleep(5000) // Wait 5 seconds for system to stabilize
+
+        return "Emulator '$targetAvd' started successfully!\n${if (headless) "(Running in headless mode)" else ""}\n\nYou can now deploy apps to it."
+    }
+
+    private fun isEmulatorRunning(): Boolean {
+        val devicesResult = executeCommand(listOf("adb", "devices"), File(projectRoot))
+        if (devicesResult.exitCode != 0) {
+            return false
+        }
+
+        val runningDevices = devicesResult.output.lines()
+            .drop(1) // Skip "List of devices attached"
+            .filter { it.contains("device") && !it.contains("offline") }
+
+        return runningDevices.isNotEmpty()
+    }
+
     private fun handleDeployToEmulator(arguments: JsonObject?): String {
         val apkPath = arguments?.get("apk_path")?.jsonPrimitive?.content
             ?: throw IllegalArgumentException("apk_path is required")
@@ -126,26 +228,27 @@ class DevOpsToolProvider(
         val packageName = arguments["package_name"]?.jsonPrimitive?.content
             ?: "ru.alekseev.myapplication"
 
+        val autoStartEmulator = arguments?.get("auto_start_emulator")?.jsonPrimitive?.content?.toBoolean() ?: true
+
         val apkFile = File(apkPath)
         if (!apkFile.exists()) {
             throw IllegalArgumentException("APK file not found: $apkPath")
         }
 
-        // Check if emulator is running
-        val devicesResult = executeCommand(listOf("adb", "devices"), File(projectRoot))
-        if (devicesResult.exitCode != 0) {
-            throw Exception("Failed to check for running emulators: ${devicesResult.error}")
+        // Check if emulator is running, start if needed
+        if (!isEmulatorRunning()) {
+            if (!autoStartEmulator) {
+                throw Exception("No running emulator found. Set auto_start_emulator=true to automatically start one.")
+            }
+
+            System.err.println("$logTag No emulator running, starting one automatically...")
+            val startResult = handleStartEmulator(buildJsonObject {
+                put("headless", false)
+            })
+            System.err.println("$logTag $startResult")
         }
 
-        val runningDevices = devicesResult.output.lines()
-            .drop(1) // Skip "List of devices attached"
-            .filter { it.contains("device") && !it.contains("offline") }
-
-        if (runningDevices.isEmpty()) {
-            throw Exception("No running emulator found. Please start an Android emulator first.\n\nADB output:\n${devicesResult.output}")
-        }
-
-        System.err.println("$logTag Found ${runningDevices.size} device(s)")
+        System.err.println("$logTag Emulator is ready, deploying APK...")
 
         // Install APK
         val installResult = executeCommand(

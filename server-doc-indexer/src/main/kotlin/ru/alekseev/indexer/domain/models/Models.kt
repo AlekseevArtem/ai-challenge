@@ -12,7 +12,7 @@ data class DocumentChunk(
     val startTokenIndex: Int,
     val endTokenIndex: Int,
     val fileType: String,
-    val embedding: List<Float>? = null
+    val embedding: List<Double>? = null
 )
 
 /**

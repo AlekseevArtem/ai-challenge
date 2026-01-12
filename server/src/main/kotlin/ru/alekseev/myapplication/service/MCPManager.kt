@@ -17,13 +17,28 @@ interface IMCPClient {
 }
 
 /**
+ * Built-in tool handler interface.
+ * Used for tools that don't require an external MCP server.
+ */
+interface BuiltInToolHandler {
+    suspend fun callTool(arguments: kotlinx.serialization.json.JsonObject?): String
+}
+
+/**
  * Manager for multiple MCP clients.
  * Handles connecting to MCP servers, collecting tools, and routing tool calls.
  */
 class MCPManager {
     private val clients = mutableMapOf<String, IMCPClient>()
     private val toolToClient = mutableMapOf<String, String>()
+    private val builtInTools = mutableMapOf<String, BuiltInToolHandlerInfo>()
     private val mutex = Mutex()
+
+    data class BuiltInToolHandlerInfo(
+        val handler: BuiltInToolHandler,
+        val toolDefinition: ToolDefinition,
+        val serverName: String  // Virtual server name for UI display
+    )
 
     /**
      * Register a stdio-based MCP client with a unique name
@@ -56,6 +71,28 @@ class MCPManager {
     }
 
     /**
+     * Register a built-in tool handler.
+     * Built-in tools are handled locally without an external MCP server.
+     *
+     * @param toolName The name of the tool
+     * @param handler The handler that executes the tool
+     * @param toolDefinition The tool definition for Claude API
+     * @param serverName Virtual server name for UI display (e.g., "builtin-rag")
+     */
+    fun registerBuiltInTool(
+        toolName: String,
+        handler: BuiltInToolHandler,
+        toolDefinition: ToolDefinition,
+        serverName: String = "builtin"
+    ) {
+        builtInTools[toolName] = BuiltInToolHandlerInfo(
+            handler = handler,
+            toolDefinition = toolDefinition,
+            serverName = serverName
+        )
+    }
+
+    /**
      * Connect to all registered MCP clients
      */
     suspend fun connectAll() {
@@ -73,11 +110,23 @@ class MCPManager {
     }
 
     /**
-     * Get all available tools from all connected MCP clients
+     * Get all available tools from all connected MCP clients and built-in tools
      */
     suspend fun getAllTools(): List<ClaudeTool> {
         val allTools = mutableListOf<ClaudeTool>()
 
+        // Add built-in tools first
+        builtInTools.forEach { (toolName, toolInfo) ->
+            allTools.add(
+                ClaudeTool(
+                    name = toolName,
+                    description = toolInfo.toolDefinition.description,
+                    inputSchema = toolInfo.toolDefinition.inputSchema
+                )
+            )
+        }
+
+        // Add MCP tools from connected clients
         clients.forEach { (clientName, client) ->
             if (client.isConnected) {
                 try {
@@ -106,9 +155,16 @@ class MCPManager {
     }
 
     /**
-     * Call a tool by routing to the appropriate MCP client
+     * Call a tool by routing to the appropriate MCP client or built-in handler
      */
     suspend fun callTool(toolName: String, arguments: kotlinx.serialization.json.JsonObject?): String {
+        // Check if it's a built-in tool first
+        val builtInTool = builtInTools[toolName]
+        if (builtInTool != null) {
+            return builtInTool.handler.callTool(arguments)
+        }
+
+        // Otherwise route to MCP client
         val clientName = toolToClient[toolName]
             ?: throw IllegalArgumentException("Unknown tool: $toolName")
 
@@ -149,5 +205,23 @@ class MCPManager {
      */
     fun getClientsInfo(): Map<String, Boolean> {
         return clients.mapValues { (_, client) -> client.isConnected }
+    }
+
+    /**
+     * Get the MCP server name (or virtual server name for built-in tools) for a given tool.
+     * Returns null if the tool is not found.
+     *
+     * @param toolName The name of the tool
+     * @return The server name (e.g., "devops", "builtin-rag") or null if not found
+     */
+    fun getServerForTool(toolName: String): String? {
+        // Check built-in tools first
+        val builtInTool = builtInTools[toolName]
+        if (builtInTool != null) {
+            return builtInTool.serverName
+        }
+
+        // Check MCP tools
+        return toolToClient[toolName]
     }
 }

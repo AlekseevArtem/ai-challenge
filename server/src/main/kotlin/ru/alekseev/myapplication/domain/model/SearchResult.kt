@@ -7,7 +7,7 @@ package ru.alekseev.myapplication.domain.model
  * Domain model - used by RAG filters and retrieval logic.
  */
 data class SearchResult(
-    val similarity: Float,
+    val similarity: Double,
     val filePath: String,
     val content: String,
     val fileType: String,

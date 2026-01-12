@@ -5,7 +5,16 @@ import ru.alekseev.myapplication.data.dto.ClaudeMessage
 import ru.alekseev.myapplication.data.dto.ClaudeMessageContent
 import ru.alekseev.myapplication.domain.context.ContextSource
 import ru.alekseev.myapplication.domain.entity.RagMode
+import ru.alekseev.myapplication.domain.model.MessageProvenance
 import ru.alekseev.myapplication.domain.model.UserId
+
+/**
+ * Result from building message history containing both messages and provenance.
+ */
+data class MessageHistoryResult(
+    val messages: List<ClaudeMessage>,
+    val provenance: MessageProvenance
+)
 
 /**
  * Builds message history for Claude API from multiple context sources.
@@ -14,6 +23,7 @@ import ru.alekseev.myapplication.domain.model.UserId
  * - Orchestrate multiple context sources (summaries, messages, RAG, memory)
  * - Assemble contexts in the correct order
  * - Add current user message
+ * - Collect provenance data from context sources
  *
  * Benefits of new architecture:
  * - Easy to add new context types (just add a ContextSource implementation)
@@ -29,6 +39,7 @@ class MessageHistoryBuilder(
     /**
      * Build complete message history for Claude API request.
      * Aggregates context from all sources and adds current user message.
+     * Collects provenance data from context sources.
      *
      * Context sources are executed in order:
      * 1. Summaries (long-term compressed history)
@@ -39,19 +50,25 @@ class MessageHistoryBuilder(
      * @param userId The user identifier
      * @param currentMessage The current user message text
      * @param ragMode The RAG mode (disabled, enabled, or enabled with filtering)
-     * @return List of Claude messages ready for API request
+     * @return MessageHistoryResult containing messages and provenance data
      */
     suspend fun buildMessageHistory(
         userId: UserId,
         currentMessage: String,
         ragMode: RagMode
-    ): List<ClaudeMessage> {
+    ): MessageHistoryResult {
         val messagesForApi = mutableListOf<ClaudeMessage>()
+        var collectedProvenance = MessageProvenance()
 
         // Aggregate context from all sources
         for (source in contextSources) {
-            val contextMessages = source.getContext(userId, currentMessage, ragMode)
-            messagesForApi.addAll(contextMessages)
+            val contextResult = source.getContext(userId, currentMessage, ragMode)
+            messagesForApi.addAll(contextResult.messages)
+
+            // Merge provenance from all sources (RAG provenance will override empty ones)
+            if (contextResult.provenance.ragChunks.isNotEmpty() || contextResult.provenance.ragStatistics != null) {
+                collectedProvenance = contextResult.provenance
+            }
         }
 
         // Add current user message
@@ -59,6 +76,9 @@ class MessageHistoryBuilder(
             ClaudeMessage(role = ClaudeRoles.USER, content = ClaudeMessageContent.Text(currentMessage))
         )
 
-        return messagesForApi
+        return MessageHistoryResult(
+            messages = messagesForApi,
+            provenance = collectedProvenance
+        )
     }
 }

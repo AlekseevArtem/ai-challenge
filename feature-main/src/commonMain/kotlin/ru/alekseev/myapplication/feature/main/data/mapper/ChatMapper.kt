@@ -4,10 +4,16 @@ import ru.alekseev.myapplication.feature.main.domain.entity.AlertEntity
 import ru.alekseev.myapplication.feature.main.domain.entity.AlertSeverity
 import ru.alekseev.myapplication.feature.main.domain.entity.ChatMessage
 import ru.alekseev.myapplication.feature.main.domain.entity.MessageInfo
+import ru.alekseev.myapplication.feature.main.domain.entity.RagChunkInfo
+import ru.alekseev.myapplication.feature.main.domain.entity.RagStatistics
+import ru.alekseev.myapplication.feature.main.domain.entity.ToolCallInfo
 import ru.alekseev.myapplication.data.dto.AlertSeverityDto
 import ru.alekseev.myapplication.data.dto.ChatMessageDto
 import ru.alekseev.myapplication.data.dto.MessageInfoDto
 import ru.alekseev.myapplication.data.dto.MessageSender
+import ru.alekseev.myapplication.data.dto.RagChunkInfoDto
+import ru.alekseev.myapplication.data.dto.RagStatisticsDto
+import ru.alekseev.myapplication.data.dto.ToolCallInfoDto
 import ru.alekseev.myapplication.data.dto.UserAlertDto
 
 // MessageInfo mappers
@@ -17,7 +23,10 @@ fun MessageInfoDto.toDomain(): MessageInfo {
         outputTokens = outputTokens,
         responseTimeMs = responseTimeMs,
         model = model,
-        cost = cost
+        cost = cost,
+        ragChunks = ragChunks?.map { it.toDomain() },
+        toolCalls = toolCalls?.map { it.toDomain() },
+        ragStatistics = ragStatistics?.toDomain()
     )
 }
 
@@ -27,7 +36,69 @@ fun MessageInfo.toDto(): MessageInfoDto {
         outputTokens = outputTokens,
         responseTimeMs = responseTimeMs,
         model = model,
-        cost = cost
+        cost = cost,
+        ragChunks = ragChunks?.map { it.toDto() },
+        toolCalls = toolCalls?.map { it.toDto() },
+        ragStatistics = ragStatistics?.toDto()
+    )
+}
+
+// Provenance mappers
+fun RagChunkInfoDto.toDomain(): RagChunkInfo {
+    return RagChunkInfo(
+        filePath = filePath,
+        fileName = fileName,
+        similarity = similarity,
+        chunkPreview = chunkPreview,
+        startToken = startToken,
+        endToken = endToken
+    )
+}
+
+fun RagChunkInfo.toDto(): RagChunkInfoDto {
+    return RagChunkInfoDto(
+        filePath = filePath,
+        fileName = fileName,
+        similarity = similarity,
+        chunkPreview = chunkPreview,
+        startToken = startToken,
+        endToken = endToken
+    )
+}
+
+fun ToolCallInfoDto.toDomain(): ToolCallInfo {
+    return ToolCallInfo(
+        toolName = toolName,
+        mcpServer = mcpServer,
+        input = input,
+        timestamp = timestamp
+    )
+}
+
+fun ToolCallInfo.toDto(): ToolCallInfoDto {
+    return ToolCallInfoDto(
+        toolName = toolName,
+        mcpServer = mcpServer,
+        input = input,
+        timestamp = timestamp
+    )
+}
+
+fun RagStatisticsDto.toDomain(): RagStatistics {
+    return RagStatistics(
+        enabled = enabled,
+        retrievedChunks = retrievedChunks,
+        filtersApplied = filtersApplied,
+        filterThreshold = filterThreshold
+    )
+}
+
+fun RagStatistics.toDto(): RagStatisticsDto {
+    return RagStatisticsDto(
+        enabled = enabled,
+        retrievedChunks = retrievedChunks,
+        filtersApplied = filtersApplied,
+        filterThreshold = filterThreshold
     )
 }
 

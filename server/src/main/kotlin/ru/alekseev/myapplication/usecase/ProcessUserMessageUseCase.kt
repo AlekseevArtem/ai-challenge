@@ -9,16 +9,19 @@ import ru.alekseev.myapplication.domain.model.*
 import ru.alekseev.myapplication.domain.observability.ConversationMetricsCollector
 import ru.alekseev.myapplication.mapper.createMessageInfo
 import ru.alekseev.myapplication.repository.ChatRepository
+import ru.alekseev.myapplication.service.MCPManager
 import java.util.UUID
 import kotlin.system.measureTimeMillis
 
 /**
- * Result of processing a user message, containing domain message and metadata.
+ * Result of processing a user message, containing domain message and metadata with provenance.
  */
 data class ProcessMessageResult(
     val message: Message,
     val messageInfo: MessageInfoDto,
-    val usedRag: Boolean
+    val usedRag: Boolean,
+    val ragProvenance: ru.alekseev.myapplication.domain.model.MessageProvenance? = null,
+    val toolCalls: List<ru.alekseev.myapplication.domain.model.ToolCallProvenance> = emptyList()
 )
 
 /**
@@ -39,7 +42,8 @@ class ProcessUserMessageUseCase(
     private val claudeGateway: ClaudeGateway,
     private val messageHistoryBuilder: MessageHistoryBuilder,
     private val json: Json,
-    private val conversationMetrics: ConversationMetricsCollector
+    private val conversationMetrics: ConversationMetricsCollector,
+    private val mcpManager: MCPManager
 ) {
     /**
      * Processes a user message by:
@@ -59,10 +63,10 @@ class ProcessUserMessageUseCase(
         ragMode: RagMode = RagMode.Disabled
     ): ProcessMessageResult {
         // Build message history for Claude API (delegated to MessageHistoryBuilder)
-        val messagesForApi = messageHistoryBuilder.buildMessageHistory(userId, userMessageText, ragMode)
+        val historyResult = messageHistoryBuilder.buildMessageHistory(userId, userMessageText, ragMode)
 
         // Create Claude API request
-        val claudeRequest = ClaudeRequest(messages = messagesForApi)
+        val claudeRequest = ClaudeRequest(messages = historyResult.messages)
 
         // Call Claude API and measure time
         val claudeResponse: ClaudeResponse
@@ -121,13 +125,33 @@ class ProcessUserMessageUseCase(
             userId = userId
         )
 
-        // Create message info
-        val messageInfo = createMessageInfo(claudeResponse, responseTime)
+        // Get tool calls from gateway (collected during orchestration)
+        val toolCallInfos = claudeGateway.getLastToolCalls()
+
+        // Convert to domain ToolCallProvenance
+        val toolCalls = toolCallInfos.map { info ->
+            ru.alekseev.myapplication.domain.model.ToolCallProvenance(
+                toolName = info.toolName,
+                mcpServer = info.mcpServer,
+                input = info.input ?: kotlinx.serialization.json.JsonObject(emptyMap()),
+                timestamp = info.timestamp
+            )
+        }
+
+        // Create message info with provenance data
+        val messageInfo = createMessageInfo(
+            claudeResponse = claudeResponse,
+            responseTimeMs = responseTime,
+            ragProvenance = historyResult.provenance,
+            toolCalls = toolCalls
+        )
 
         return ProcessMessageResult(
             message = domainMessage,
             messageInfo = messageInfo,
-            usedRag = ragMode !is RagMode.Disabled
+            usedRag = ragMode !is RagMode.Disabled,
+            ragProvenance = historyResult.provenance,
+            toolCalls = toolCalls
         )
     }
 

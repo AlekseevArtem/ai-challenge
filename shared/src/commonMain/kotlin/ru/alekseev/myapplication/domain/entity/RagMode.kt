@@ -11,5 +11,5 @@ sealed interface RagMode {
     data object Enabled : RagMode
 
     @Serializable
-    data class EnabledWithFiltering(val threshold: Float) : RagMode
+    data class EnabledWithFiltering(val threshold: Double) : RagMode
 }

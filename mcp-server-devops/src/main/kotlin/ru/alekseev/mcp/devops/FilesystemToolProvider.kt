@@ -106,23 +106,65 @@ class FilesystemToolProvider(
         result.appendLine("Recursive listing of: ${dir.absolutePath}")
         result.appendLine()
 
-        walkDirectory(dir, "", result)
+        var count = 0
+        val maxFiles = 5000  // Limit total files
+        val maxChars = 100_000  // Limit output size (~25K tokens)
+
+        walkDirectoryLimited(dir, "", result, count, maxFiles, maxChars)
+
+        if (count >= maxFiles) {
+            result.appendLine()
+            result.appendLine("(Listing truncated at $maxFiles files to prevent overflow)")
+        }
 
         return result.toString()
     }
 
-    private fun walkDirectory(dir: File, indent: String, result: StringBuilder) {
-        val files = dir.listFiles()?.sortedWith(compareBy({ !it.isDirectory }, { it.name })) ?: return
+    private fun walkDirectoryLimited(
+        dir: File,
+        indent: String,
+        result: StringBuilder,
+        count: Int,
+        maxFiles: Int,
+        maxChars: Int
+    ): Int {
+        var currentCount = count
+
+        if (currentCount >= maxFiles || result.length >= maxChars) {
+            return currentCount
+        }
+
+        val files = dir.listFiles()?.sortedWith(compareBy({ !it.isDirectory }, { it.name })) ?: return currentCount
 
         files.forEach { file ->
+            // Check limits BEFORE processing this file
+            if (currentCount >= maxFiles) {
+                return currentCount
+            }
+            // Check if adding this line would exceed maxChars
             val type = if (file.isDirectory) "DIR " else "FILE"
             val size = if (file.isFile) formatFileSize(file.length()) else ""
-            result.appendLine("$indent$type  ${file.name}  $size")
+            val line = "$indent$type  ${file.name}  $size\n"
+
+            if (result.length + line.length > maxChars) {
+                // Would exceed limit - stop here
+                result.appendLine("\n(Listing truncated at ${result.length} characters to prevent overflow)")
+                return currentCount
+            }
+
+            result.append(line)
+            currentCount++
 
             if (file.isDirectory) {
-                walkDirectory(file, "$indent  ", result)
+                currentCount = walkDirectoryLimited(file, "$indent  ", result, currentCount, maxFiles, maxChars)
+                // Check again after recursion in case limit was hit
+                if (result.length >= maxChars) {
+                    return currentCount
+                }
             }
         }
+
+        return currentCount
     }
 
     private fun handleReadFile(arguments: JsonObject?): String {

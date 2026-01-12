@@ -66,6 +66,7 @@ import pro.respawn.flowmvi.compose.dsl.subscribe
 import ru.alekseev.myapplication.main.messageinfo.MessageInfoContent
 import ru.alekseev.myapplication.permissions.PermissionDeniedException
 import ru.alekseev.myapplication.permissions.rememberPermissionsWrapper
+import ru.alekseev.myapplication.utils.format
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -243,62 +244,343 @@ private fun MessageBubble(
             Spacer(modifier = Modifier.width(8.dp))
         }
 
-        Surface(
-            onClick = { if (!isUser && message.messageInfo != null) onClick(message) },
-            modifier = Modifier.widthIn(max = 280.dp),
-            shape = RoundedCornerShape(
-                topStart = if (isUser) 20.dp else 4.dp,
-                topEnd = if (isUser) 4.dp else 20.dp,
-                bottomStart = 20.dp,
-                bottomEnd = 20.dp
-            ),
-            color = if (isUser) Color(0xFF6C63FF) else Color(0xFF2C2C54),
-            shadowElevation = 4.dp
+        Column(
+            modifier = Modifier.widthIn(max = 280.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .background(
-                        if (isUser) {
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color(0xFF6C63FF),
-                                    Color(0xFF5B4DFF)
-                                )
-                            )
-                        } else {
-                            // Different gradient for RAG-enabled vs RAG-disabled responses
-                            if (message.usedRag == true) {
-                                // RAG enabled - green gradient
+            Surface(
+                onClick = { if (!isUser && message.messageInfo != null) onClick(message) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(
+                    topStart = if (isUser) 20.dp else 4.dp,
+                    topEnd = if (isUser) 4.dp else 20.dp,
+                    bottomStart = 20.dp,
+                    bottomEnd = 20.dp
+                ),
+                color = if (isUser) Color(0xFF6C63FF) else Color(0xFF2C2C54),
+                shadowElevation = 4.dp
+            ) {
+                Box(
+                    modifier = Modifier
+                        .background(
+                            if (isUser) {
                                 Brush.horizontalGradient(
                                     colors = listOf(
-                                        Color(0xFF1B5E20),
-                                        Color(0xFF2E7D32)
+                                        Color(0xFF6C63FF),
+                                        Color(0xFF5B4DFF)
                                     )
                                 )
                             } else {
-                                // RAG disabled - default purple gradient
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color(0xFF2C2C54),
-                                        Color(0xFF3A3A6B)
+                                // Different gradient for RAG-enabled vs RAG-disabled responses
+                                if (message.usedRag == true) {
+                                    // RAG enabled - green gradient
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color(0xFF1B5E20),
+                                            Color(0xFF2E7D32)
+                                        )
                                     )
-                                )
+                                } else {
+                                    // RAG disabled - default purple gradient
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color(0xFF2C2C54),
+                                            Color(0xFF3A3A6B)
+                                        )
+                                    )
+                                }
                             }
-                        }
+                        )
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = message.content,
+                        color = Color.White,
+                        fontSize = 15.sp
                     )
-                    .padding(12.dp)
-            ) {
-                Text(
-                    text = message.content,
-                    color = Color.White,
-                    fontSize = 15.sp
-                )
+                }
+            }
+
+            // Provenance sections (only for assistant messages)
+            if (!isUser && message.messageInfo != null) {
+                // Sources section (collapsible)
+                SourcesSection(message = message)
+
+                // Used Tools button
+                UsedToolsSection(message = message)
             }
         }
 
         if (isUser) {
             Spacer(modifier = Modifier.width(8.dp))
             Avatar(isUser = true)
+        }
+    }
+}
+
+@Composable
+private fun SourcesSection(message: ChatMessage) {
+    val ragChunks = message.messageInfo?.ragChunks
+    val ragStats = message.messageInfo?.ragStatistics
+
+    if (ragChunks.isNullOrEmpty() && ragStats == null) {
+        // No sources or RAG was disabled
+        return
+    }
+
+    var isExpanded by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+    ) {
+        // Collapsible header
+        Surface(
+            onClick = { isExpanded = !isExpanded },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(8.dp),
+            color = Color(0xFF1A1A2E).copy(alpha = 0.5f)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (ragChunks.isNullOrEmpty()) {
+                        "Sources: none"
+                    } else {
+                        "Sources (${ragChunks.size})"
+                    },
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = if (isExpanded) "▲" else "▼",
+                    color = Color.White.copy(alpha = 0.5f),
+                    fontSize = 10.sp
+                )
+            }
+        }
+
+        // Expanded content
+        if (isExpanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+            ) {
+                if (ragStats != null && !ragStats.enabled) {
+                    Text(
+                        text = "RAG disabled or no relevant context found",
+                        color = Color.White.copy(alpha = 0.5f),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                } else if (ragChunks.isNullOrEmpty()) {
+                    Text(
+                        text = "No chunks retrieved${if (ragStats?.filtersApplied == true) " (all filtered out)" else ""}",
+                        color = Color.White.copy(alpha = 0.5f),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                } else {
+                    ragChunks.forEach { chunk ->
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color(0xFF2C2C54).copy(alpha = 0.3f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = chunk.fileName,
+                                        color = Color(0xFF6C63FF),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = chunk.similarity.format(2),
+                                        color = Color(0xFF4CAF50),
+                                        fontSize = 10.sp
+                                    )
+                                }
+                                Text(
+                                    text = chunk.filePath,
+                                    color = Color.White.copy(alpha = 0.5f),
+                                    fontSize = 9.sp,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                                Text(
+                                    text = chunk.chunkPreview,
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    fontSize = 10.sp,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UsedToolsSection(message: ChatMessage) {
+    val toolCalls = message.messageInfo?.toolCalls
+    val ragStats = message.messageInfo?.ragStatistics
+
+    if (toolCalls.isNullOrEmpty() && ragStats == null) {
+        // No tools were called and no RAG info
+        return
+    }
+
+    var isExpanded by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+    ) {
+        // Button to toggle tools panel
+        Surface(
+            onClick = { isExpanded = !isExpanded },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(8.dp),
+            color = Color(0xFF1A1A2E).copy(alpha = 0.5f)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Used tools",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = if (isExpanded) "▲" else "▼",
+                    color = Color.White.copy(alpha = 0.5f),
+                    fontSize = 10.sp
+                )
+            }
+        }
+
+        // Expanded tools panel
+        if (isExpanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+            ) {
+                // RAG Statistics
+                if (ragStats != null) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFF2C2C54).copy(alpha = 0.3f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(8.dp)
+                        ) {
+                            Text(
+                                text = "RAG",
+                                color = Color(0xFF6C63FF),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Status: ${if (ragStats.enabled) "Enabled" else "Disabled"}",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                            if (ragStats.enabled) {
+                                Text(
+                                    text = "Retrieved chunks: ${ragStats.retrievedChunks}",
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    fontSize = 10.sp
+                                )
+                                if (ragStats.filtersApplied) {
+                                    Text(
+                                        text = "Filter: Similarity > ${ragStats.filterThreshold ?: "N/A"}",
+                                        color = Color.White.copy(alpha = 0.7f),
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Tool Calls
+                if (!toolCalls.isNullOrEmpty()) {
+                    toolCalls.forEach { toolCall ->
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color(0xFF2C2C54).copy(alpha = 0.3f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = toolCall.toolName,
+                                        color = Color(0xFF6C63FF),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = toolCall.mcpServer,
+                                        color = Color.White.copy(alpha = 0.5f),
+                                        fontSize = 9.sp
+                                    )
+                                }
+                                Text(
+                                    text = "Input: ${toolCall.input.toString()}",
+                                    color = Color.White.copy(alpha = 0.7f),
+                                    fontSize = 10.sp,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (toolCalls.isNullOrEmpty() && ragStats == null) {
+                    Text(
+                        text = "No tools were used",
+                        color = Color.White.copy(alpha = 0.5f),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
         }
     }
 }

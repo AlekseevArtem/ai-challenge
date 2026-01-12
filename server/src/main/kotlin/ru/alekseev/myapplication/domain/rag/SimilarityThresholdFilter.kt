@@ -8,11 +8,11 @@ import ru.alekseev.myapplication.domain.model.SearchResult
  * @param threshold Minimum similarity score (0.0 to 1.0). Chunks with similarity below this value are filtered out.
  */
 class SimilarityThresholdFilter(
-    private val threshold: Float
+    private val threshold: Double
 ) : ChunkRelevanceFilter {
 
     init {
-        require(threshold in 0.0f..1.0f) { "Threshold must be between 0.0 and 1.0, got $threshold" }
+        require(threshold in 0.0..1.0) { "Threshold must be between 0.0 and 1.0, got $threshold" }
     }
 
     override fun filter(chunks: List<SearchResult>): List<SearchResult> {

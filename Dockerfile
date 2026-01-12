@@ -22,14 +22,14 @@ COPY . .
 
 # Download dependencies with cache mount (this layer will be cached)
 # The cache mount persists between builds, significantly speeding up dependency downloads
-RUN --mount=type=cache,target=/home/gradle/.gradle/caches \
-    --mount=type=cache,target=/home/gradle/.gradle/wrapper \
+RUN --mount=type=cache,id=gradle-cache-web,target=/home/gradle/.gradle/caches \
+    --mount=type=cache,id=gradle-wrapper-web,target=/home/gradle/.gradle/wrapper \
     ./gradlew dependencies --no-daemon --stacktrace || true
 
 # Build the Wasm distribution with cache mount for build outputs
 # This significantly speeds up incremental builds
-RUN --mount=type=cache,target=/home/gradle/.gradle/caches \
-    --mount=type=cache,target=/home/gradle/.gradle/wrapper \
+RUN --mount=type=cache,id=gradle-cache-web,target=/home/gradle/.gradle/caches \
+    --mount=type=cache,id=gradle-wrapper-web,target=/home/gradle/.gradle/wrapper \
     ./gradlew :composeApp:wasmJsBrowserDistribution --no-daemon --stacktrace
 
 # Stage 2: Serve with Nginx

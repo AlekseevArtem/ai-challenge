@@ -45,7 +45,7 @@ class VectorIndex {
     /**
      * Search for similar vectors using cosine similarity
      */
-    fun search(queryEmbedding: List<Float>, topK: Int = 10): List<SearchResult> {
+    fun search(queryEmbedding: List<Double>, topK: Int = 10): List<SearchResult> {
         if (vectors.isEmpty()) return emptyList()
 
         return vectors
@@ -99,12 +99,12 @@ class VectorIndex {
     /**
      * Calculate cosine similarity between two vectors
      */
-    private fun cosineSimilarity(a: List<Float>, b: List<Float>): Float {
+    private fun cosineSimilarity(a: List<Double>, b: List<Double>): Double {
         require(a.size == b.size) { "Vectors must have the same dimension" }
 
-        var dotProduct = 0f
-        var normA = 0f
-        var normB = 0f
+        var dotProduct = 0.0
+        var normA = 0.0
+        var normB = 0.0
 
         for (i in a.indices) {
             dotProduct += a[i] * b[i]
@@ -127,7 +127,7 @@ private data class IndexData(
 @Serializable
 data class IndexedVector(
     val id: String,
-    val embedding: List<Float>,
+    val embedding: List<Double>,
     val metadata: VectorMetadata
 )
 
@@ -141,6 +141,6 @@ data class VectorMetadata(
 
 data class SearchResult(
     val id: String,
-    val similarity: Float,
+    val similarity: Double,
     val metadata: VectorMetadata
 )

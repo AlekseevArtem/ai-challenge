@@ -22,11 +22,11 @@ class UncompressedMessagesContextSource(
         userId: UserId,
         currentMessage: String,
         ragMode: RagMode
-    ): List<ClaudeMessage> {
+    ): ContextResult {
         val uncompressedMessages = chatRepository.getUncompressedMessages(userId)
 
         if (uncompressedMessages.isEmpty()) {
-            return emptyList()
+            return ContextResult(messages = emptyList())
         }
 
         val messages = mutableListOf<ClaudeMessage>()
@@ -40,6 +40,6 @@ class UncompressedMessagesContextSource(
             )
         }
 
-        return messages
+        return ContextResult(messages = messages)
     }
 }

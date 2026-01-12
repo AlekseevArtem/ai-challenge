@@ -12,5 +12,8 @@ data class MessageInfo(
     val outputTokens: Int,
     val responseTimeMs: Long,
     val model: String,
-    val cost: Double
+    val cost: Double,
+    val ragChunks: List<RagChunkInfo>? = null,
+    val toolCalls: List<ToolCallInfo>? = null,
+    val ragStatistics: RagStatistics? = null
 )
