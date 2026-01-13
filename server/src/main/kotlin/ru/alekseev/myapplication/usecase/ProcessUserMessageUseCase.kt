@@ -65,8 +65,14 @@ class ProcessUserMessageUseCase(
         // Build message history for Claude API (delegated to MessageHistoryBuilder)
         val historyResult = messageHistoryBuilder.buildMessageHistory(userId, userMessageText, ragMode)
 
-        // Create Claude API request
-        val claudeRequest = ClaudeRequest(messages = historyResult.messages)
+        // Get available tools from MCP manager
+        val tools = mcpManager.getAllTools()
+
+        // Create Claude API request with tools
+        val claudeRequest = ClaudeRequest(
+            messages = historyResult.messages,
+            tools = tools.ifEmpty { null }
+        )
 
         // Call Claude API and measure time
         val claudeResponse: ClaudeResponse

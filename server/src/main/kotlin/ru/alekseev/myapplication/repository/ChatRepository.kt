@@ -67,4 +67,16 @@ interface ChatRepository {
      * Get a message by ID (domain entity).
      */
     suspend fun getMessageById(id: MessageId): Message?
+
+    /**
+     * Delete all messages for a user.
+     * Used for clearing chat history.
+     */
+    suspend fun deleteAllMessages(userId: UserId = UserId.DEFAULT)
+
+    /**
+     * Delete all data (messages and summaries) for a user.
+     * Used for complete chat history reset.
+     */
+    suspend fun clearAllHistory(userId: UserId = UserId.DEFAULT)
 }

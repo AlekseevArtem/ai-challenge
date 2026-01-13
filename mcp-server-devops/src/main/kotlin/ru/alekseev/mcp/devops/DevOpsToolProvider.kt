@@ -2,7 +2,6 @@ package ru.alekseev.mcp.devops
 
 import kotlinx.serialization.json.*
 import ru.alekseev.mcp.devops.models.Tool
-import ru.alekseev.myapplication.core.common.logTag
 import java.io.File
 
 /**
@@ -10,10 +9,13 @@ import java.io.File
  * - Docker container management
  * - Android app building
  * - Emulator deployment
+ * - Git operations (status, diff, branch, log)
  */
 class DevOpsToolProvider(
     private val projectRoot: String = System.getProperty("user.dir")
 ) : MCPToolProvider {
+
+    private val logTag = "[DevOpsToolProvider]"
 
     override fun getTools(): List<Tool> = listOf(
         Tool(
@@ -80,6 +82,57 @@ class DevOpsToolProvider(
                     add("apk_path")
                 }
             }
+        ),
+        // Git tools
+        Tool(
+            name = "git_status",
+            description = "Show git working tree status - modified, added, deleted, and untracked files",
+            inputSchema = buildJsonObject {
+                put("type", "object")
+                putJsonObject("properties") { }
+                putJsonArray("required") { }
+            }
+        ),
+        Tool(
+            name = "git_diff",
+            description = "Show git diff for a specific file or the entire working tree. Returns unified diff format showing line-by-line changes.",
+            inputSchema = buildJsonObject {
+                put("type", "object")
+                putJsonObject("properties") {
+                    putJsonObject("file_path") {
+                        put("type", "string")
+                        put("description", "Path to file (optional, shows working tree diff if not specified)")
+                    }
+                    putJsonObject("cached") {
+                        put("type", "boolean")
+                        put("description", "Show staged changes instead of working tree (default: false)")
+                    }
+                }
+                putJsonArray("required") { }
+            }
+        ),
+        Tool(
+            name = "git_branch",
+            description = "Show current git branch name",
+            inputSchema = buildJsonObject {
+                put("type", "object")
+                putJsonObject("properties") { }
+                putJsonArray("required") { }
+            }
+        ),
+        Tool(
+            name = "git_log",
+            description = "Show recent git commit history for the current branch",
+            inputSchema = buildJsonObject {
+                put("type", "object")
+                putJsonObject("properties") {
+                    putJsonObject("count") {
+                        put("type", "number")
+                        put("description", "Number of commits to show (default: 5)")
+                    }
+                }
+                putJsonArray("required") { }
+            }
         )
     )
 
@@ -89,6 +142,10 @@ class DevOpsToolProvider(
             "build_android_app" -> handleBuildAndroidApp(arguments)
             "start_emulator" -> handleStartEmulator(arguments)
             "deploy_to_emulator" -> handleDeployToEmulator(arguments)
+            "git_status" -> handleGitStatus()
+            "git_diff" -> handleGitDiff(arguments)
+            "git_branch" -> handleGitBranch()
+            "git_log" -> handleGitLog(arguments)
             else -> throw IllegalArgumentException("Unknown tool: $toolName")
         }
     }
@@ -272,6 +329,81 @@ class DevOpsToolProvider(
         }
 
         return "Successfully deployed to emulator!\n\nInstall output:\n${installResult.output}\n\nLaunch output:\n${launchResult.output}"
+    }
+
+    private fun handleGitStatus(): String {
+        val result = executeCommand(
+            listOf("git", "status", "--short"),
+            workingDir = File(projectRoot)
+        )
+
+        return if (result.exitCode == 0) {
+            if (result.output.isBlank()) {
+                "Working tree clean. No changes."
+            } else {
+                "Git Status:\n${result.output}"
+            }
+        } else {
+            throw Exception("Failed to get git status: ${result.error}")
+        }
+    }
+
+    private fun handleGitDiff(arguments: JsonObject?): String {
+        val filePath = arguments?.get("file_path")?.jsonPrimitive?.content
+        val cached = arguments?.get("cached")?.jsonPrimitive?.content?.toBoolean() ?: false
+
+        val command = mutableListOf("git", "diff")
+        if (cached) {
+            command.add("--cached")
+        }
+        if (filePath != null) {
+            command.add("--")
+            command.add(filePath)
+        }
+
+        val result = executeCommand(command, workingDir = File(projectRoot))
+
+        return if (result.exitCode == 0) {
+            if (result.output.isBlank()) {
+                "No changes to show."
+            } else {
+                "Git Diff:\n${result.output}"
+            }
+        } else {
+            throw Exception("Failed to get git diff: ${result.error}")
+        }
+    }
+
+    private fun handleGitBranch(): String {
+        val result = executeCommand(
+            listOf("git", "branch", "--show-current"),
+            workingDir = File(projectRoot)
+        )
+
+        return if (result.exitCode == 0) {
+            "Current branch: ${result.output.trim()}"
+        } else {
+            throw Exception("Failed to get git branch: ${result.error}")
+        }
+    }
+
+    private fun handleGitLog(arguments: JsonObject?): String {
+        val count = arguments?.get("count")?.jsonPrimitive?.content?.toIntOrNull() ?: 5
+
+        val result = executeCommand(
+            listOf("git", "log", "-$count", "--oneline", "--decorate"),
+            workingDir = File(projectRoot)
+        )
+
+        return if (result.exitCode == 0) {
+            if (result.output.isBlank()) {
+                "No commit history found."
+            } else {
+                "Recent commits (last $count):\n${result.output}"
+            }
+        } else {
+            throw Exception("Failed to get git log: ${result.error}")
+        }
     }
 
     /**

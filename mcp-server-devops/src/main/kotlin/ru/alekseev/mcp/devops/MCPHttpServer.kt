@@ -13,7 +13,6 @@ import ru.alekseev.mcp.devops.models.JSONRPCRequest
 import ru.alekseev.mcp.devops.models.JSONRPCResponse
 import ru.alekseev.mcp.devops.models.JSONRPCError
 import ru.alekseev.myapplication.core.common.JsonFactory
-import ru.alekseev.myapplication.core.common.logTag
 
 /**
  * HTTP server wrapper for MCP Server.
@@ -24,6 +23,7 @@ class MCPHttpServer(
     private val port: Int = ServerDefaults.DEFAULT_PORT
 ) {
     private val json = JsonFactory.create()
+    private val logTag = "[MCPHttpServer]"
 
     fun start() {
         embeddedServer(Netty, port = port) {

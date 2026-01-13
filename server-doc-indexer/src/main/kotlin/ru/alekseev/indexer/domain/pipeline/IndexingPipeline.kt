@@ -5,7 +5,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import ru.alekseev.indexer.data.index.VectorIndex
-import ru.alekseev.indexer.data.mcp.MCPClient
 import ru.alekseev.indexer.data.ollama.OllamaClient
 import ru.alekseev.indexer.domain.chunking.TextChunker
 import ru.alekseev.indexer.domain.crawler.FileCrawler
@@ -24,14 +23,13 @@ import java.util.*
  * Orchestrates the entire process from crawling to embedding to indexing.
  */
 class IndexingPipeline(
-    private val mcpClient: MCPClient,
     private val ollamaClient: OllamaClient,
     private val outputDir: String = RAGDefaults.DEFAULT_INDEX_DIR,
     private val chunkSize: Int = 1024,
     private val overlapSize: Int = 100
 ) {
     private val textChunker = TextChunker(chunkSize, overlapSize)
-    private val fileCrawler = FileCrawler(mcpClient)
+    private val fileCrawler = FileCrawler()
     private val vectorIndex = VectorIndex()
     private val json = JsonFactory.create()
 

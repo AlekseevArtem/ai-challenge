@@ -6,7 +6,6 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import ru.alekseev.mcp.devops.models.*
 import ru.alekseev.myapplication.core.common.JsonFactory
-import ru.alekseev.myapplication.core.common.logTag
 
 /**
  * Main MCP Server class that handles JSONRPC protocol.
@@ -16,6 +15,7 @@ class MCPServer(
     private val toolProviders: List<MCPToolProvider>
 ) {
     private val json = JsonFactory.create()
+    private val logTag = "[MCPServer]"
 
     fun handleRequest(request: JSONRPCRequest): JSONRPCResponse {
         System.err.println("$logTag Handling request: method=${request.method}, id=${request.id}")

@@ -15,6 +15,8 @@ import ru.alekseev.myapplication.data.dto.RagChunkInfoDto
 import ru.alekseev.myapplication.data.dto.RagStatisticsDto
 import ru.alekseev.myapplication.data.dto.ToolCallInfoDto
 import ru.alekseev.myapplication.data.dto.UserAlertDto
+import ru.alekseev.myapplication.data.dto.CommandInfoDto
+import ru.alekseev.myapplication.feature.main.domain.entity.CommandInfo
 
 // MessageInfo mappers
 fun MessageInfoDto.toDomain(): MessageInfo {
@@ -159,4 +161,18 @@ fun AlertEntity.toDto(): UserAlertDto {
         actionLabel = actionLabel,
         actionData = actionData
     )
+}
+
+fun CommandInfoDto.toDomain(): CommandInfo {
+    return CommandInfo(
+        name = name,
+        description = description,
+        usage = usage
+    )
+}
+
+// Explicit function name to avoid import ambiguity
+fun CommandInfoDto.toCommandDomain(): CommandInfo {
+    println("[ChatMapper] toCommandDomain called: name=$name, description=$description, usage=$usage")
+    return toDomain()
 }

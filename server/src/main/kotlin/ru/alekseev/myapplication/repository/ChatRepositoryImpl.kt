@@ -94,6 +94,21 @@ class ChatRepositoryImpl(
         }
     }
 
+    override suspend fun deleteAllMessages(userId: UserId) {
+        withContext(Dispatchers.IO) {
+            queries.deleteAllMessages(userId.value)
+        }
+    }
+
+    override suspend fun clearAllHistory(userId: UserId) {
+        withContext(Dispatchers.IO) {
+            queries.transaction {
+                queries.deleteAllMessages(userId.value)
+                queries.deleteAllSummaries(userId.value)
+            }
+        }
+    }
+
     override suspend fun getMessageById(id: MessageId): Message? = withContext(Dispatchers.IO) {
         queries.getMessageById(id.value).executeAsOneOrNull()?.toDomain()
     }

@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import ru.alekseev.myapplication.feature.main.domain.entity.ChatMessage
+import ru.alekseev.myapplication.feature.main.domain.entity.CommandInfo
 import ru.alekseev.myapplication.feature.main.presentation.MainComponent
 import ru.alekseev.myapplication.feature.main.presentation.PreviewMainComponent
 import kotlinx.coroutines.launch
@@ -75,6 +76,9 @@ internal fun MainContent(
     modifier: Modifier = Modifier,
 ) {
     val state by component.state.subscribe()
+
+    // Debug: Show command count
+    println("[MainContent] availableCommands: ${state.availableCommands.size}, commands: ${state.availableCommands.map { it.name }}")
 
     val permissionsWrapper = rememberPermissionsWrapper()
 
@@ -181,6 +185,7 @@ internal fun MainContent(
                 onMessageChanged = component::onMessageTextChanged,
                 onSendClicked = { component.onSendMessage(state.currentMessage) },
                 isLoading = state.isLoading,
+                availableCommands = state.availableCommands,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -654,6 +659,7 @@ private fun MessageInputArea(
     onMessageChanged: (String) -> Unit,
     onSendClicked: () -> Unit,
     isLoading: Boolean,
+    availableCommands: List<CommandInfo>,
     modifier: Modifier = Modifier,
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -666,73 +672,169 @@ private fun MessageInputArea(
         }
     }
 
-    Surface(
-        modifier = modifier,
-        color = Color(0xFF1A1A2E),
-        shadowElevation = 8.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            OutlinedTextField(
-                value = textFieldValue,
-                onValueChange = { newValue ->
-                    textFieldValue = newValue
-                    onMessageChanged(newValue.text)
+    // Filter commands based on current input (after /)
+    val filteredCommands = if (!currentMessage.startsWith("/")) {
+        emptyList()
+    } else {
+        val textAfterSlash = currentMessage.substring(1).lowercase()
+        if (textAfterSlash.isEmpty()) {
+            availableCommands
+        } else {
+            availableCommands.filter { command ->
+                command.name.lowercase().contains(textAfterSlash)
+            }
+        }
+    }
+
+    val showCommandSuggestions = filteredCommands.isNotEmpty()
+
+    Column(modifier = modifier) {
+        if (showCommandSuggestions) {
+            CommandSuggestionsDropdown(
+                commands = filteredCommands,
+                onCommandSelected = { command ->
+                    onMessageChanged(command.usage)
+                    textFieldValue = TextFieldValue(
+                        command.usage,
+                        selection = TextRange(command.usage.length)
+                    )
                 },
                 modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(focusRequester),
-                placeholder = {
-                    Text(
-                        text = "Type a message...",
-                        color = Color.Gray
-                    )
-                },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color(0xFF6C63FF),
-                    unfocusedBorderColor = Color(0xFF3A3A6B),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    cursorColor = Color(0xFF6C63FF)
-                ),
-                shape = RoundedCornerShape(24.dp),
-                enabled = isLoading.not(),
-                readOnly = false,
-                singleLine = false,
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
             )
+        }
 
-            FloatingActionButton(
-                onClick = onSendClicked,
-                modifier = Modifier.size(56.dp),
-                containerColor = Color.Transparent,
-//                enabled = currentMessage.isNotBlank() && !isLoading
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = Color(0xFF1A1A2E),
+            shadowElevation = 8.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .padding(16.dp)
+                    .fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
+                OutlinedTextField(
+                    value = textFieldValue,
+                    onValueChange = { newValue ->
+                        textFieldValue = newValue
+                        onMessageChanged(newValue.text)
+                    },
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFF6C63FF),
-                                    Color(0xFF4A3FFF)
-                                )
-                            ),
-                            shape = CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
+                        .weight(1f)
+                        .focusRequester(focusRequester),
+                    placeholder = {
+                        Text(
+                            text = "Type a message...",
+                            color = Color.Gray
+                        )
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Color(0xFF6C63FF),
+                        unfocusedBorderColor = Color(0xFF3A3A6B),
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        cursorColor = Color(0xFF6C63FF)
+                    ),
+                    shape = RoundedCornerShape(24.dp),
+                    enabled = isLoading.not(),
+                    readOnly = false,
+                    singleLine = false,
+                )
+
+                FloatingActionButton(
+                    onClick = onSendClicked,
+                    modifier = Modifier.size(56.dp),
+                    containerColor = Color.Transparent,
+    //                enabled = currentMessage.isNotBlank() && !isLoading
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Send",
-                        tint = Color.White
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0xFF6C63FF),
+                                        Color(0xFF4A3FFF)
+                                    )
+                                ),
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "Send",
+                            tint = Color.White
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CommandSuggestionsDropdown(
+    commands: List<CommandInfo>,
+    onCommandSelected: (CommandInfo) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0xFF2C2C54),
+        shadowElevation = 8.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            commands.forEach { command ->
+                CommandSuggestionItem(
+                    command = command,
+                    onClick = { onCommandSelected(command) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommandSuggestionItem(
+    command: CommandInfo,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        shape = RoundedCornerShape(8.dp),
+        color = Color.Transparent
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+        ) {
+            Text(
+                text = command.usage,
+                color = Color(0xFF6C63FF),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = command.description,
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 2.dp)
+            )
         }
     }
 }

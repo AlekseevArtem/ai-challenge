@@ -1,19 +1,19 @@
 package ru.alekseev.indexer.domain.crawler
 
-import ru.alekseev.indexer.data.mcp.MCPClient
 import ru.alekseev.indexer.domain.models.FileItem
+import java.nio.file.Files
+import java.nio.file.Paths
 
 /**
- * Crawls the project directory structure via MCP server
+ * Crawls the project directory structure using direct file system access
  * to find all files matching the specified criteria.
  */
-class FileCrawler(
-    private val mcpClient: MCPClient
-) {
+class FileCrawler {
     companion object {
         // Supported file extensions
         private val SUPPORTED_EXTENSIONS = setOf(
-            "kt", "kts", "gradle", "md", "txt", "java", "xml"
+            "kt", "kts", "gradle", "md", "txt", "java", "xml",
+            "json", "yml", "yaml", "properties", "sq"
         )
 
         // Directories to exclude
@@ -28,62 +28,60 @@ class FileCrawler(
     /**
      * Crawl the entire project starting from the root
      */
-    suspend fun crawl(rootPath: String = "."): List<FileItem> {
+    fun crawl(rootPath: String = "."): List<FileItem> {
         val files = mutableListOf<FileItem>()
-        crawlDirectory(rootPath, files)
-        return files
-    }
+        val root = Paths.get(rootPath).toAbsolutePath()
 
-    /**
-     * Recursively crawl a directory
-     */
-    private suspend fun crawlDirectory(path: String, accumulator: MutableList<FileItem>) {
         try {
-            val entries = mcpClient.listDirectory(path, recursive = false)
-
-            for (entry in entries) {
-                val fullPath = if (path == ".") entry.name else "$path/${entry.name}"
-
-                if (entry.isDirectory) {
-                    // Skip excluded directories
-                    if (entry.name !in EXCLUDED_DIRS && !entry.name.startsWith(".")) {
-                        crawlDirectory(fullPath, accumulator)
+            Files.walk(root)
+                .filter { path ->
+                    val fileName = path.fileName.toString()
+                    val isExcludedDir = EXCLUDED_DIRS.any { excluded ->
+                        path.startsWith(root.resolve(excluded))
                     }
-                } else {
-                    // Process file
-                    val extension = entry.name.substringAfterLast('.', "")
+                    val isHidden = fileName.startsWith(".")
+                    val isRegularFile = Files.isRegularFile(path)
+
+                    !isExcludedDir && !isHidden && isRegularFile
+                }
+                .forEach { path ->
+                    val extension = path.fileName.toString().substringAfterLast('.', "")
                     if (extension in SUPPORTED_EXTENSIONS) {
-                        // We don't have size info from list_directory, so we'll check it during read
-                        accumulator.add(
+                        val relativePath = root.relativize(path).toString()
+                        val sizeBytes = Files.size(path)
+
+                        files.add(
                             FileItem(
-                                path = fullPath,
-                                name = entry.name,
-                                sizeBytes = 0, // Will be checked during read
+                                path = relativePath,
+                                name = path.fileName.toString(),
+                                sizeBytes = sizeBytes,
                                 extension = extension
                             )
                         )
                     }
                 }
-            }
         } catch (e: Exception) {
-            System.err.println("Warning: Failed to crawl directory $path: ${e.message}")
+            System.err.println("Warning: Failed to crawl directory $rootPath: ${e.message}")
+            e.printStackTrace()
         }
+
+        return files
     }
 
     /**
      * Read and validate a file
      */
-    suspend fun readFile(fileItem: FileItem): String? {
+    fun readFile(fileItem: FileItem): String? {
         return try {
-            val content = mcpClient.readFile(fileItem.path)
+            val path = Paths.get(fileItem.path).toAbsolutePath()
 
-            // Check size after reading
-            if (content.length > MAX_FILE_SIZE) {
-                System.err.println("Skipping large file: ${fileItem.path} (${content.length} bytes)")
+            // Check size before reading
+            if (fileItem.sizeBytes > MAX_FILE_SIZE) {
+                System.err.println("Skipping large file: ${fileItem.path} (${fileItem.sizeBytes} bytes)")
                 return null
             }
 
-            content
+            String(Files.readAllBytes(path))
         } catch (e: Exception) {
             System.err.println("Warning: Failed to read file ${fileItem.path}: ${e.message}")
             null

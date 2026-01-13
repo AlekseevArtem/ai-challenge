@@ -74,7 +74,25 @@ sealed interface ChatResponseDto {
     @Serializable
     @SerialName("alert")
     data class Alert(val alert: UserAlertDto) : ChatResponseDto
+
+    @Serializable
+    @SerialName("cleared")
+    data object Cleared : ChatResponseDto
+
+    @Serializable
+    @SerialName("commands")
+    data class Commands(val commands: List<CommandInfoDto>) : ChatResponseDto
 }
+
+/**
+ * Information about a slash command
+ */
+@Serializable
+data class CommandInfoDto(
+    val name: String,
+    val description: String,
+    val usage: String  // e.g., "/help [question]"
+)
 
 @Serializable
 data class MessageInfoDto(

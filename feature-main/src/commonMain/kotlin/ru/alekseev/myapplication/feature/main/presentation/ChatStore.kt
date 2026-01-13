@@ -5,6 +5,7 @@ package ru.alekseev.myapplication.feature.main.presentation
 import ru.alekseev.myapplication.feature.main.domain.entity.AlertEntity
 import ru.alekseev.myapplication.feature.main.domain.entity.ChatMessage
 import ru.alekseev.myapplication.feature.main.domain.entity.ChatMessageState
+import ru.alekseev.myapplication.feature.main.domain.entity.CommandInfo
 import ru.alekseev.myapplication.feature.main.domain.usecase.ConnectToChatUseCase
 import ru.alekseev.myapplication.feature.main.domain.usecase.ObserveMessagesUseCase
 import ru.alekseev.myapplication.feature.main.domain.usecase.SendMessageUseCase
@@ -32,7 +33,8 @@ data class ChatState(
     val currentMessage: String = "",
     val error: String? = null,
     val isLoading: Boolean = false,
-    val ragMode: RagMode = RagMode.Disabled
+    val ragMode: RagMode = RagMode.Disabled,
+    val availableCommands: List<CommandInfo> = emptyList()
 ) : MVIState
 
 sealed interface ChatIntent : MVIIntent {
@@ -101,6 +103,29 @@ class ChatStore(
                                 action(ChatAction.ShowAlert(messageState.alert))
                                 this
                             }
+                            is ChatMessageState.Cleared -> {
+                                // Messages were cleared, show success notification
+                                action(ChatAction.ShowAlert(
+                                    AlertEntity(
+                                        id = Uuid.random().toString(),
+                                        title = "Success",
+                                        message = "Chat history cleared successfully",
+                                        severity = ru.alekseev.myapplication.feature.main.domain.entity.AlertSeverity.SUCCESS,
+                                        timestamp = Clock.System.now().toEpochMilliseconds()
+                                    )
+                                ))
+                                copy(
+                                    messages = emptyList(),
+                                    isLoading = false
+                                )
+                            }
+                            is ChatMessageState.Commands -> {
+                                // Store available commands for autocomplete
+                                println("[ChatStore] Received Commands: ${messageState.commands.map { it.name }}")
+                                copy(
+                                    availableCommands = messageState.commands
+                                )
+                            }
                         }
                     }
                 }.onFailure { error ->
@@ -124,7 +149,24 @@ class ChatStore(
                     val messageText = intent.message.trim()
                     if (messageText.isEmpty()) return@reduce
 
-                    // Add user message immediately
+                    // Don't add slash commands to the message list
+                    // They will be processed by the backend and won't generate regular message responses
+                    val isCommand = messageText.startsWith("/")
+                    if (isCommand) {
+                        // Just send the command to server, don't add to local message list
+                        var currentRagMode: RagMode = RagMode.Disabled
+                        updateState {
+                            currentRagMode = ragMode
+                            copy(
+                                currentMessage = "",
+                                error = null
+                            )
+                        }
+                        sendMessageUseCase(messageText, currentRagMode)
+                        return@reduce
+                    }
+
+                    // Add user message immediately (only for non-commands)
                     val userMessage = ChatMessage(
                         id = Uuid.random().toString(),
                         content = messageText,

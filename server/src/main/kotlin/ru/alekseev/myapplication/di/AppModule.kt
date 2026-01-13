@@ -163,9 +163,7 @@ val serviceModule = module {
         }
 
         // Configure GitHub MCP Server (Docker-based)
-        // TEMPORARILY DISABLED due to bug in search_code tool (v0.26.3)
-        // Issue: ToolDependencies not found in context panic
-        // TODO: Re-enable when GitHub fixes the bug
+        // DISABLED: GitHub MCP server disabled
         /*
         val githubToken = System.getenv("GITHUB_PERSONAL_ACCESS_TOKEN")
         if (githubToken != null && githubToken.isNotEmpty()) {
@@ -190,13 +188,14 @@ val serviceModule = module {
             println("Please set GITHUB_PERSONAL_ACCESS_TOKEN environment variable")
         }
         */
-        println("GitHub MCP client disabled (temporary workaround for search_code bug)")
+        println("GitHub MCP server disabled")
 
         // Configure DevOps MCP Server (HTTP-based)
-        // This connects to the DevOps MCP server which runs automatically via docker-compose
-        // The server is accessible via the docker-compose network
-        val devopsServerUrl = "http://devops-mcp:8082"
+        // DevOps MCP runs on HOST machine (not in Docker) for git/file operations
+        // Use host.docker.internal to access host services from container
+        val devopsServerUrl = "http://host.docker.internal:8082"
         println("Registering DevOps MCP HTTP client at $devopsServerUrl")
+        println("NOTE: Start devops-mcp on host with: ./gradlew :mcp-server-devops:run")
 
         val devopsClient = ru.alekseev.myapplication.service.MCPHttpClient(
             name = "devops",
@@ -235,6 +234,16 @@ val repositoryModule = module {
 val useCaseModule = module {
     // RAG formatting
     factory { ru.alekseev.myapplication.usecase.FormatRAGContextUseCase() }
+
+    // Command system
+    single {
+        ru.alekseev.myapplication.domain.command.CommandProcessor(
+            commands = listOf(
+                ru.alekseev.myapplication.domain.command.ClearCommand(get()),
+                ru.alekseev.myapplication.domain.command.HelpCommand(get(), get())
+            )
+        )
+    }
 
     // Context sources for message history building
     factory<ru.alekseev.myapplication.domain.context.ContextSource>(qualifier = org.koin.core.qualifier.named("summary")) {

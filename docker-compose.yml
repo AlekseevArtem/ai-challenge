@@ -1,32 +1,13 @@
 services:
 
   # DevOps MCP Server
-  # Provides Docker, Gradle, and ADB tools for Claude
-  devops-mcp:
-    build:
-      context: .
-      dockerfile: Dockerfile.devops-mcp
-      args:
-        - BUILDKIT_INLINE_CACHE=1
-    image: myapplication-devops-mcp:latest
-    container_name: myapplication-devops-mcp
-    ports:
-      - "8082:8082"
-    restart: unless-stopped
-    volumes:
-      # Mount project directory for Gradle builds
-      - .:/app:delegated
-      # Mount Docker socket for docker commands
-      - /var/run/docker.sock:/var/run/docker.sock
-      # Preserve Gradle cache
-      - gradle-cache:/root/.gradle
-    environment:
-      - ANDROID_HOME=/opt/android-sdk
-    networks:
-      - app-network
-    labels:
-      - "com.myapplication.description=DevOps MCP Server"
-      - "com.myapplication.version=1.0.0"
+  # NOTE: Run on host machine (not in Docker) for git/file operations
+  # Start with: ./gradlew :mcp-server-devops:run
+  # devops-mcp:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile.devops-mcp
+  #   ...
 
   # Ktor Backend Server
   server:
@@ -94,8 +75,6 @@ services:
     depends_on:
       server:
         condition: service_healthy
-      devops-mcp:
-        condition: service_started
 
 networks:
   app-network:
@@ -103,6 +82,4 @@ networks:
 
 volumes:
   chat-data:
-    driver: local
-  gradle-cache:
     driver: local

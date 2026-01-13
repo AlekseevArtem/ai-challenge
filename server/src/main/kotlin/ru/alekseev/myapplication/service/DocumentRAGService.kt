@@ -131,7 +131,6 @@ class DocumentRAGService(
 
                 val mcpClient = MCPClient(mcpUrl)
                 val pipeline = IndexingPipeline(
-                    mcpClient = mcpClient,
                     ollamaClient = ollamaClient,
                     outputDir = File(indexPath).parent,
                     chunkSize = config.chunkSize,

@@ -18,4 +18,19 @@ sealed interface ChatMessageState {
     data class History(val messages: List<ChatMessage>) : ChatMessageState
 
     data class Alert(val alert: AlertEntity) : ChatMessageState
+
+    /** Chat history was cleared */
+    data object Cleared : ChatMessageState
+
+    /** List of available commands (sent on connection) */
+    data class Commands(val commands: List<CommandInfo>) : ChatMessageState
 }
+
+/**
+ * Information about a slash command
+ */
+data class CommandInfo(
+    val name: String,
+    val description: String,
+    val usage: String
+)
